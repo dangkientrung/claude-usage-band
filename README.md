@@ -1,6 +1,6 @@
 # Claude Usage Band
 
-Shows your Claude 5-hour and weekly usage limits in a small band right above the prompt box, with the time until each window resets, for example `5-hour: 27% · resets in 3h18m   Weekly: 98% · resets in 12h38m`. The percentage turns yellow from 70% and red from 90%.
+Shows your Claude 5-hour and weekly usage limits in a small band right above the prompt box, with when each window resets, in your local time, for example `5-hour: 27% · resets 20:40   Weekly: 98% · resets Fri 06:00`. The percentage turns yellow from 70% and red from 90%.
 
 - Shows the last known figures as soon as a session opens, before any message; a window past its reset time shows 0%.
 - Updates after each reply, and tries to read your live usage every minute (where your sign-in allows it).

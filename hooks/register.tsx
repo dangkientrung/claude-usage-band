@@ -10,13 +10,18 @@ const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const STORE_KEY = 'limits'
 const POLL_MS = 60_000
 
-function resetIn(iso?: string, now = Date.now()): string {
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+// The reset time as the app's usage page shows it, in local time: "20:40"
+// today, "Fri 06:00" on another day.
+function resetAt(iso?: string, now = new Date()): string {
   if (!iso) return ''
-  const ms = Date.parse(iso) - now
-  if (!(ms > 0)) return ''
-  const h = Math.floor(ms / 3_600_000)
-  const m = Math.floor((ms % 3_600_000) / 60_000)
-  return h >= 24 ? ` · resets in ${Math.floor(h / 24)}d${h % 24}h` : ` · resets in ${h}h${m}m`
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) return ''
+  const hh = String(at.getHours()).padStart(2, '0')
+  const mm = String(at.getMinutes()).padStart(2, '0')
+  const isToday = at.toDateString() === now.toDateString()
+  return ` · resets ${isToday ? '' : `${DAYS[at.getDay()]} `}${hh}:${mm}`
 }
 
 // A window whose reset time has passed has started over.
@@ -108,7 +113,7 @@ export const register: Register = on => {
             <Box key={l.kind} marginRight={3}>
               <Text dimColor>{LABEL[l.kind]}: </Text>
               <Text color={color} bold>{p}%</Text>
-              <Text dimColor>{resetIn(l.resetsAt)}</Text>
+              <Text dimColor>{resetAt(l.resetsAt)}</Text>
             </Box>
           )
         })}
