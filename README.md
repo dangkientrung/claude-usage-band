@@ -6,6 +6,10 @@ Shows your Claude 5-hour and weekly usage limits in a small band right above the
 - Updates after each reply, and tries to read your live usage every minute (where your sign-in allows it).
 - Works on Pro and Max subscriptions; with an API key there are no 5-hour or weekly limits to show.
 
+## Time zone
+
+Reset times use your computer's time zone, so they match the app's usage page. To pin a time zone (for example in a cloud session, which runs in UTC), set the plugin's **Time zone** option (in Claude Code's `/config` menu) to an IANA name such as `Asia/Ho_Chi_Minh`.
+
 ## Install
 
 At the prompt of a Claude Code terminal session:

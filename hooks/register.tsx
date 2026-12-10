@@ -10,18 +10,30 @@ const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const STORE_KEY = 'limits'
 const POLL_MS = 60_000
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-// The reset time as the app's usage page shows it, in local time: "20:40"
-// today, "Fri 06:00" on another day.
-function resetAt(iso?: string, now = new Date()): string {
+// The reset time as the app's usage page shows it: "20:40" today, "Fri 06:00"
+// on another day. In `timeZone` when given (IANA name), else local time.
+function resetAt(iso: string | undefined, timeZone: string | undefined, now = new Date()): string {
   if (!iso) return ''
   const at = new Date(iso)
   if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) return ''
-  const hh = String(at.getHours()).padStart(2, '0')
-  const mm = String(at.getMinutes()).padStart(2, '0')
-  const isToday = at.toDateString() === now.toDateString()
-  return ` · resets ${isToday ? '' : `${DAYS[at.getDay()]} `}${hh}:${mm}`
+  const parts = (d: Date) => {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    })
+    const p = Object.fromEntries(fmt.formatToParts(d).map(x => [x.type, x.value]))
+    return { day: `${p.year}-${p.month}-${p.day}`, weekday: p.weekday ?? '', time: `${p.hour}:${p.minute}` }
+  }
+  let a, n
+  try {
+    a = parts(at)
+    n = parts(now)
+  } catch {
+    // An unknown time zone name: fall back to local time.
+    if (timeZone) return resetAt(iso, undefined, now)
+    return ''
+  }
+  return ` · resets ${a.day === n.day ? '' : `${a.weekday} `}${a.time}`
 }
 
 // A window whose reset time has passed has started over.
@@ -72,7 +84,9 @@ async function refresh($: EngineInterface) {
   }
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const tz = typeof options.timezone === 'string' && options.timezone.trim() !== '' ? options.timezone.trim() : undefined
+
   on('session.start', async ($, e, next) => {
     const r = await next(e)
     $.ui.status(undefined)
@@ -113,7 +127,7 @@ export const register: Register = on => {
             <Box key={l.kind} marginRight={3}>
               <Text dimColor>{LABEL[l.kind]}: </Text>
               <Text color={color} bold>{p}%</Text>
-              <Text dimColor>{resetAt(l.resetsAt)}</Text>
+              <Text dimColor>{resetAt(l.resetsAt, tz)}</Text>
             </Box>
           )
         })}

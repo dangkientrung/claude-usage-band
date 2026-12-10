@@ -1,1 +1,14 @@
-{ "name": "usage-band", "version": "0.2.1", "description": "Shows 5-hour and weekly usage limits right above the prompt box", "types": "./types/index.d.ts" }
+{
+  "name": "usage-band",
+  "version": "0.3.0",
+  "description": "Shows 5-hour and weekly usage limits right above the prompt box",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "timezone": {
+      "type": "string",
+      "title": "Time zone",
+      "description": "IANA time zone for reset times, e.g. Asia/Ho_Chi_Minh. Leave empty to use this computer's time zone.",
+      "default": ""
+    }
+  }
+}
