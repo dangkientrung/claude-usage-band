@@ -5,7 +5,10 @@ import type { Limit } from '../types'
 
 const limits = atom({ plugin: 'usage-band', key: 'limits' } as const, [] as Limit[])
 
-const LABEL: Record<string, string> = { five_hour: '5 giờ', seven_day: 'Tuần' }
+const LABEL: Record<string, string> = { five_hour: '5-hour', seven_day: 'Weekly' }
+const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+const STORE_KEY = 'limits'
+const POLL_MS = 60_000
 
 function resetIn(iso?: string, now = Date.now()): string {
   if (!iso) return ''
@@ -13,21 +16,76 @@ function resetIn(iso?: string, now = Date.now()): string {
   if (!(ms > 0)) return ''
   const h = Math.floor(ms / 3_600_000)
   const m = Math.floor((ms % 3_600_000) / 60_000)
-  return h >= 24 ? ` · reset ${Math.floor(h / 24)}d${h % 24}h` : ` · reset ${h}h${m}m`
+  return h >= 24 ? ` · resets in ${Math.floor(h / 24)}d${h % 24}h` : ` · resets in ${h}h${m}m`
+}
+
+// A window whose reset time has passed has started over.
+function fresh(list: readonly Limit[], now = Date.now()): Limit[] {
+  return list.map(l =>
+    l.resetsAt && Date.parse(l.resetsAt) <= now ? { kind: l.kind, percentUsed: 0 } : { ...l },
+  )
 }
 
 async function store($: EngineInterface, list: readonly Limit[]) {
-  if (list.length === 0) return
-  await update($, limits, () => list.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt })))
-  $.ui.status(undefined)
+  const shown = list.filter(l => LABEL[l.kind])
+  if (shown.length === 0) return
+  const clean = shown.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt }))
+  await update($, limits, () => clean)
+  await $.store.set(STORE_KEY, clean)
+}
+
+// Reads the account's live usage, as the app's usage page does. Null when it can't.
+async function fetchLive($: EngineInterface): Promise<Limit[] | null> {
+  const auth = await $.session.authorize()
+  if (!auth || auth.kind !== 'bearer') return null
+  const res = await $.http.fetch(USAGE_URL, {
+    auth: auth.handle,
+    headers: { 'anthropic-beta': 'oauth-2025-04-20' },
+    timeoutMs: 10_000,
+  })
+  if (!res.ok) {
+    $.ui.log(`usage-band: usage request answered ${res.status}`, { to: 'debug' })
+    return null
+  }
+  const body = JSON.parse(res.text) as Record<string, { utilization?: number | null; resets_at?: string | null } | null>
+  const out: Limit[] = []
+  for (const kind of Object.keys(LABEL)) {
+    const w = body[kind]
+    if (w && typeof w.utilization === 'number') {
+      out.push({ kind, percentUsed: w.utilization, resetsAt: w.resets_at ?? undefined })
+    }
+  }
+  return out
+}
+
+async function refresh($: EngineInterface) {
+  try {
+    const live = await fetchLive($)
+    if (live) await store($, live)
+  } catch (err) {
+    $.ui.log(`usage-band: ${String(err)}`, { to: 'debug' })
+  }
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
+    $.ui.status(undefined)
+
+    // Show the last known figures at once, before any reply.
+    const saved = (await $.store.get(STORE_KEY)) as Limit[] | undefined
+    if (Array.isArray(saved) && saved.length > 0) {
+      await update($, limits, () => fresh(saved))
+    }
+
     try {
       await store($, (await $.session.usage()).rateLimits)
     } catch {}
+
+    await refresh($)
+    $.clock.every(POLL_MS, () => {
+      void refresh($)
+    })
     return r
   })
 
@@ -37,7 +95,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const list = (await read($, limits)).filter(l => LABEL[l.kind])
+    const list = fresh(await read($, limits)).filter(l => LABEL[l.kind])
     if (e.props.hasSurvey || list.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)
