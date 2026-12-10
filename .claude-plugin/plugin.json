@@ -1,6 +1,6 @@
 {
   "name": "usage-band",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Shows 5-hour and weekly usage limits right above the prompt box",
   "types": "./types/index.d.ts",
   "userConfig": {

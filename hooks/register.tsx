@@ -10,6 +10,9 @@ const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const STORE_KEY = 'limits'
 const POLL_MS = 60_000
 
+// Set once the server refuses this sign-in; polling stops for the session.
+let isRefused = false
+
 // The reset time as the app's usage page shows it: "20:40" today, "Fri 06:00"
 // on another day. In `timeZone` when given (IANA name), else local time.
 function resetAt(iso: string | undefined, timeZone: string | undefined, now = new Date()): string {
@@ -60,6 +63,7 @@ async function fetchLive($: EngineInterface): Promise<Limit[] | null> {
     headers: { 'anthropic-beta': 'oauth-2025-04-20' },
     timeoutMs: 10_000,
   })
+  if (res.status === 401 || res.status === 403) isRefused = true
   if (!res.ok) {
     $.ui.log(`usage-band: usage request answered ${res.status}`, { to: 'debug' })
     return null
@@ -76,6 +80,7 @@ async function fetchLive($: EngineInterface): Promise<Limit[] | null> {
 }
 
 async function refresh($: EngineInterface) {
+  if (isRefused) return
   try {
     const live = await fetchLive($)
     if (live) await store($, live)
@@ -102,9 +107,12 @@ export const register: Register = (on, options) => {
     } catch {}
 
     await refresh($)
-    $.clock.every(POLL_MS, () => {
-      void refresh($)
-    })
+    if (!isRefused) {
+      const timer = $.clock.every(POLL_MS, () => {
+        if (isRefused) timer.cancel()
+        else void refresh($)
+      })
+    }
     return r
   })
 
